@@ -598,6 +598,11 @@ class Config:
     # 仅分析结果摘要：true 时只推送汇总，不含个股详情（Issue #262）
     report_summary_only: bool = False
 
+    # 【2026-12-04 新增】邮件精简模式：true 时通知正文改用精简版
+    # （每只标的只保留一句话结论 + 狙击点位 + 风险/利好摘要，全文 <4000 字符）。
+    # 完整详细版仍存档到本地文件，信息不丢失。默认关闭以保持上游行为。
+    report_email_compact: bool = False
+
     # Report Engine P0: Jinja2 renderer and integrity checks
     report_templates_dir: str = "templates"  # Template directory (relative to project root)
     report_renderer_enabled: bool = False  # Enable Jinja2 rendering (default off for zero regression)
@@ -1258,6 +1263,7 @@ class Config:
             report_type=cls._parse_report_type(os.getenv('REPORT_TYPE', 'simple')),
             report_language=cls._parse_report_language(report_language_raw),
             report_summary_only=os.getenv('REPORT_SUMMARY_ONLY', 'false').lower() == 'true',
+            report_email_compact=os.getenv('REPORT_EMAIL_COMPACT', 'false').lower() == 'true',
             report_templates_dir=os.getenv('REPORT_TEMPLATES_DIR', 'templates'),
             report_renderer_enabled=os.getenv('REPORT_RENDERER_ENABLED', 'false').lower() == 'true',
             report_integrity_enabled=os.getenv('REPORT_INTEGRITY_ENABLED', 'true').lower() == 'true',
