@@ -1489,6 +1489,18 @@ class StockAnalysisPipeline:
         try:
             logger.info("生成决策仪表盘日报...")
             report = self._generate_aggregate_report(results, report_type)
+
+            # 【2026-12-04 新增】REPORT_EMAIL_COMPACT=true 时，通知正文改用精简版
+            # （每只标的只保留一句话结论 + 狙击点位 + 风险/利好摘要，全文 <4000 字符）。
+            # 完整详细版仍由 _save_local_report 存档到本地，信息不丢失。
+            if getattr(get_config(), 'report_email_compact', False):
+                try:
+                    compact = self.notifier.generate_wechat_dashboard(results)
+                    if compact and self.notifier.is_available():
+                        report = compact
+                        logger.info("REPORT_EMAIL_COMPACT 已启用，通知使用精简版（%d 字符）", len(compact))
+                except Exception as e:
+                    logger.warning("精简版生成失败，回退详细版: %s", e)
             
             # 跳过推送（单股推送模式 / 合并模式：报告已由 _save_local_report 保存）
             if skip_push:
