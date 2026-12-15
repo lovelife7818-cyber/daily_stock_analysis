@@ -1,0 +1,49 @@
+name: Apply checked report source changes once
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/apply-report-fixes.yml]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.repository == 'lovelife7818-cyber/daily_stock_analysis' && github.actor == 'lovelife7818-cyber'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Apply exact edits to report generators
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          def transform(path, before, after, changes):
+              p = Path(path)
+              def oid():
+                  return subprocess.check_output(['git','hash-object',path],text=True).strip()
+              assert oid().startswith(before), path
+              s = p.read_text()
+              for a,b in changes:
+                  assert a in s
+                  s = s.replace(a,b)
+              compile(s,path,'exec')
+              p.write_text(s)
+              assert oid().startswith(after), (path,oid())
+          transform('src/notification.py','c8fba78','17ca8ab',[
+              ('    localize_operation_advice,','    infer_decision_type_from_advice,\n    localize_operation_advice,'),
+              ("getattr(r, 'decision_type', '')",'infer_decision_type_from_advice(r.operation_advice)')])
+          path = 'scripts/issue_digest.py'
+          s = Path(path).read_text()
+          transform(path,'5e1d468','70722b3',[(s[s.index('    # 头部统计'):s.index('\n\n    out = []',s.index('    # 头部统计'))],"""    from collections import Counter
+              if not summary:
+                  raise ValueError('未解析到个股明细，禁止发布空速览')
+              expected = {code.strip().upper() for code in os.getenv('EXPECTED', '').split(',') if code.strip()}
+              if expected and Counter((r['code'] or r['name']).upper() for r in summary) != Counter(expected):
+                  raise ValueError('个股报告有缺失、重复或非自选标的')
+              counts = Counter(row['decision'] for row in summary)
+              head_stat = ' · '.join(f'{label} {n} 只' for label, n in counts.items())""")])
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/notification.py scripts/issue_digest.py
+          git commit -m 'Count displayed decisions and reject incomplete stock digests'
+          git push origin HEAD:main
