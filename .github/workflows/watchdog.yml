@@ -1,81 +1,40 @@
 name: 看门狗 · 日报有没有按时出来
-
-# 日报预期在 UTC 12:35（北京 20:35）产出。
-# 本任务在 UTC 21:12 检查过去 24 小时内有没有「速览」Issue。
-#
-# 【2026-09-22 修】原版判据是「16 小时内有没有任何 Issue」，过于宽泛且依赖时间窗口。
-#   改为直接认日报标题（含「速览」）+ 24 小时窗口：既覆盖当日日报，
-#   又不会把前一天那份错算进来。与另外两个看门狗统一逻辑。
-# 没找到 → 开一个告警 Issue，仓库订阅者会收到邮件。
-
+concurrency: daily-report-watchdog
 on:
   schedule:
-    - cron: '12 21 * * 1-5'
+    - cron: '12 17 * * 1-5'
+      timezone: America/New_York
   workflow_dispatch:
     inputs:
       force_alert:
-        description: '强制走一遍告警分支（用于验证链路）'
         type: boolean
         default: false
-
 permissions:
   contents: read
   issues: write
-
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: 检查并告警
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'exchange-calendars>=4.5,<5'
+      - name: 按交易日检查并告警
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FORCE: ${{ github.event.inputs.force_alert }}
+          FORCE: ${{ inputs.force_alert }}
         run: |
           set -euo pipefail
-          CUTOFF=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          N=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 60 \
-                --json title,createdAt \
-                --jq "[.[] | select(.createdAt >= \"$CUTOFF\") | select(.title | contains(\"速览\")) | select((.title | contains(\"未产出\")) | not)] | length")
-          echo "过去 24 小时（自 $CUTOFF）内的「速览」Issue 数：$N"
-          if [ "${FORCE:-false}" = "true" ]; then
-            echo "⚠️ force_alert 开启，强制走告警分支"
-            N=0
-          fi
-          if [ "$N" -gt 0 ]; then
-            echo "✅ 报告已产出，一切正常。"
-            exit 0
-          fi
-          NOW_BJ=$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')
-          RUNURL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/daily_analysis.yml"
-          TITLE="⚠️ 日报未产出"
-          BODY=$(cat <<EOF
-          ## 日报没有按时出来
-
-          - 预期：北京时间 20:35（UTC 12:35）
-          - 检查时间：北京时间 ${NOW_BJ}
-          - 已等待超过 12 小时
-
-          可能原因：GitHub 调度延迟或丢单、工作流失败、AI 接口配额耗尽。
-
-          排查入口：${RUNURL}
-
-          查完后关掉这个 Issue。
-          EOF
-          )
-          EXIST=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 50 \
-                   --json number,title --jq "[.[] | select(.title | startswith(\"$TITLE\"))] | .[0].number // empty")
-          if [ -n "$EXIST" ]; then
-            gh issue comment "$EXIST" --repo "$GITHUB_REPOSITORY" --body "$BODY"
-            echo "已在既有告警 Issue #$EXIST 追加记录"
+          DAY=$(python scripts/session.py --watch)
+          issues=$(gh issue list --state all --limit 100 --json title,number,state,author)
+          if [[ "$FORCE" != true ]] && jq -e --arg day "$DAY" 'any(.[]; (.author.login == "github-actions[bot]" or .author.login == "app/github-actions" or .author.login == "github-actions") and .title == ("自选股速览 " + $day))' <<< "$issues" >/dev/null; then exit 0; fi
+          msg="美东交易日 $DAY 未找到完整速览。计划启动时间为美东 08:35。https://github.com/$GITHUB_REPOSITORY/actions/workflows/daily_analysis.yml"
+          id=$(jq -r '[.[] | select(.state=="OPEN" and (.title | contains("日报未产出")))][0].number // empty' <<< "$issues")
+          if [[ -z "$id" ]]; then
+            gh issue create --title "日报未产出 $DAY" --body "$msg"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" \
-              --title "$TITLE $(TZ=Asia/Shanghai date '+%Y-%m-%d')" --body "$BODY"
-            echo "已开新的告警 Issue"
+            prior=$(gh issue view "$id" --json body,comments --jq '[.body,.comments[].body] | join(" ")')
+            if [[ "$FORCE" == true || "$prior" != *"$msg"* ]]; then gh issue comment "$id" --body "$msg"; fi
           fi
-# ---------------------------------------------------------------------------
-# 【2026-09-23 移除】原「自动归档 7 天前的旧报告/旧信号」步骤已删除。
-# 原因：GitHub 每关闭一个 Issue，都会给仓库订阅者发一封「Closed」通知邮件
-#       （龙哥 9/19 以来因此多收了 24 封垃圾邮件，其中 9/21 一天 20 封）。
-# 影响：旧 Issue 会保持 open 状态堆积，但不影响任何功能
-#       —— 告警检查、报告推送、去重逻辑都不依赖归档。
-# ---------------------------------------------------------------------------
