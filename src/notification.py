@@ -27,6 +27,7 @@ from src.report_language import (
     get_report_labels,
     get_signal_level,
     localize_chip_health,
+    infer_decision_type_from_advice,
     localize_operation_advice,
     localize_trend_prediction,
     normalize_report_language,
@@ -561,9 +562,9 @@ class NotificationService(
         )
         
         # 统计信息 - 使用 decision_type 字段准确统计
-        buy_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'buy')
-        sell_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'sell')
-        hold_count = sum(1 for r in results if getattr(r, 'decision_type', '') in ('hold', ''))
+        buy_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'buy')
+        sell_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'sell')
+        hold_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) in ('hold', ''))
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
         
         report_lines.extend([
@@ -814,9 +815,9 @@ class NotificationService(
         sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
 
         # 统计信息 - 使用 decision_type 字段准确统计
-        buy_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'buy')
-        sell_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'sell')
-        hold_count = sum(1 for r in results if getattr(r, 'decision_type', '') in ('hold', ''))
+        buy_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'buy')
+        sell_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'sell')
+        hold_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) in ('hold', ''))
 
         report_lines = [
             f"# 🎯 {report_date} {labels['dashboard_title']}",
@@ -1099,9 +1100,9 @@ class NotificationService(
         sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
         
         # 统计 - 使用 decision_type 字段准确统计
-        buy_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'buy')
-        sell_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'sell')
-        hold_count = sum(1 for r in results if getattr(r, 'decision_type', '') in ('hold', ''))
+        buy_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'buy')
+        sell_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'sell')
+        hold_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) in ('hold', ''))
         
         lines = [
             f"## 🎯 {report_date} {labels['dashboard_title']}",
@@ -1249,9 +1250,9 @@ class NotificationService(
         sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
 
         # 统计 - 使用 decision_type 字段准确统计
-        buy_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'buy')
-        sell_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'sell')
-        hold_count = sum(1 for r in results if getattr(r, 'decision_type', '') in ('hold', ''))
+        buy_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'buy')
+        sell_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'sell')
+        hold_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) in ('hold', ''))
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
 
         lines = [
@@ -1341,9 +1342,9 @@ class NotificationService(
         if not results:
             return f"# {report_date} {labels['brief_title']}\n\n{labels['no_results']}"
         sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
-        buy_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'buy')
-        sell_count = sum(1 for r in results if getattr(r, 'decision_type', '') == 'sell')
-        hold_count = sum(1 for r in results if getattr(r, 'decision_type', '') in ('hold', ''))
+        buy_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'buy')
+        sell_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) == 'sell')
+        hold_count = sum(1 for r in results if infer_decision_type_from_advice(r.operation_advice) in ('hold', ''))
         lines = [
             f"# {report_date} {labels['brief_title']}",
             "",

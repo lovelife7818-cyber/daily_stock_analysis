@@ -109,12 +109,14 @@ def build_digest(report_path, market_path=None, run_number=None):
     text = open(report_path, encoding="utf-8", errors="replace").read()
     summary, blocks = parse_report(text)
 
-    # 头部统计（沿用报告自己的口径）
-    head_stat = ""
-    for line in text.splitlines()[:12]:
-        if "只股票" in line:
-            head_stat = line.lstrip("> ").strip()
-            break
+    from collections import Counter
+    if not summary:
+        raise ValueError('未解析到个股明细，禁止发布空速览')
+    expected = {code.strip().upper() for code in os.getenv('EXPECTED', '').split(',') if code.strip()}
+    if expected and Counter((r['code'] or r['name']).upper() for r in summary) != Counter(expected):
+        raise ValueError('个股报告有缺失、重复或非自选标的')
+    counts = Counter(row['decision'] for row in summary)
+    head_stat = ' · '.join(f'{label} {n} 只' for label, n in counts.items())
 
     out = []
     out.append("## 📊 今日速览")
